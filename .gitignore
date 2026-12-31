@@ -34,3 +34,6 @@ go.work.sum
 # .vscode/
 
 /demo-app
+
+# Packaged Helm charts
+/demo-app-*.tgz

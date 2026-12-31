@@ -54,3 +54,32 @@ git push origin v3
 
 The workflow publishes `<username>/demo-app:v3` for Linux on AMD64 and ARM64
 and compiles the same `v3` tag into both binaries.
+
+## Deploy with Helm
+
+Install the chart in your current Kubernetes namespace. Choose the application
+image independently of the chart version.
+
+```sh
+helm upgrade --install demo oci://registry-1.docker.io/amkia/demo-app \
+  --version 0.1.0 --set-string image.tag=v3 --wait
+kubectl port-forward svc/demo 18081:8080
+```
+
+In another terminal, run `curl -fsS http://127.0.0.1:18081/info`. Expect
+`{"name":"demo-app","version":"v3"}`. Repeat the Helm command with a new
+image tag to upgrade. Run `helm uninstall demo` to remove the release.
+
+The [chart defaults](charts/demo-app/values.yaml) use image `v1`. Each release
+has its own Service and Deployment. The readiness probe checks `GET /info`.
+To test a checkout, use `./charts/demo-app` in place of the OCI URL and omit
+`--version`.
+
+### Publish a chart
+
+Bump `version` in [Chart.yaml](charts/demo-app/Chart.yaml) whenever you change
+the chart. Pull requests run lint, packaging and render checks. Merging chart
+changes into `main` publishes the package with the existing Docker Hub credentials.
+Chart versions use plain semantic versions such as `0.1.0`. Container images
+use `v`-prefixed tags such as `v3`. The workflow refuses to overwrite an
+existing tag. Publishing a new image requires no chart changes.
