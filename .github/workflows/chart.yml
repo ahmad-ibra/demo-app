@@ -1,0 +1,50 @@
+name: Helm chart
+
+on:
+  pull_request:
+    paths: ['charts/demo-app/**', '.github/workflows/chart.yml']
+  push:
+    branches: [main]
+    paths: ['charts/demo-app/**']
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint, package and test the chart
+        run: |
+          set -euo pipefail
+          helm lint charts/demo-app --strict
+          helm package charts/demo-app
+          helm template sample demo-app-*.tgz --set-string image.tag=v5 > rendered.yaml
+          yq -e 'select(.kind == "Deployment") | (
+            .spec.template.spec.containers[0].image == "docker.io/amkia/demo-app:v5" and
+            .spec.template.spec.containers[0].readinessProbe.httpGet.path == "/info")' rendered.yaml
+          yq -e 'select(.kind == "Service") | (
+            .spec.selector."app.kubernetes.io/instance" == "sample" and
+            .spec.ports[0].port == 8080)' rendered.yaml
+      - name: Publish a new chart version to Docker Hub
+        if: github.event_name == 'push'
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(yq -r '.version' charts/demo-app/Chart.yaml)
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "https://hub.docker.com/v2/repositories/$DOCKERHUB_USERNAME/demo-app/tags/$version")
+          case "$status" in
+            404) ;;
+            200) echo "Tag $version already exists. Bump the chart version before publishing."; exit 1 ;;
+            *) echo "Could not check Docker Hub tag (HTTP $status)"; exit 1 ;;
+          esac
+          echo "$DOCKERHUB_TOKEN" | helm registry login registry-1.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          helm push "demo-app-$version.tgz" "oci://registry-1.docker.io/$DOCKERHUB_USERNAME"
+          helm registry logout registry-1.docker.io
+          helm show chart "oci://registry-1.docker.io/$DOCKERHUB_USERNAME/demo-app" --version "$version"

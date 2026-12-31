@@ -1,0 +1,11 @@
+image:
+  repository: docker.io/amkia/demo-app
+  tag: v1
+  pullPolicy: IfNotPresent
+
+# Defaults to the Helm release name.
+fullnameOverride: ""
+nodeSelector: {}
+# Selector labels must remain stable across upgrades.
+selectorLabels: {}
+podLabels: {}
